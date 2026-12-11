@@ -9,9 +9,11 @@
 """
 import argparse
 import json
+import subprocess
 import time
 from pathlib import Path
 
+import numpy as np
 from faster_whisper import WhisperModel
 
 
@@ -33,8 +35,14 @@ def main() -> None:
 
     model = WhisperModel(args.model, device="cpu", compute_type="int8")
     t0 = time.time()
+    # ffmpeg로 16kHz mono PCM 디코딩 (PyAV 버전 호환 문제 회피)
+    pcm = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", str(audio), "-f", "s16le", "-ac", "1", "-ar", "16000", "-"],
+        check=True, capture_output=True,
+    ).stdout
+    samples = np.frombuffer(pcm, np.int16).astype(np.float32) / 32768.0
     segments, info = model.transcribe(
-        str(audio),
+        samples,
         multilingual=True,  # 구간별 언어 감지
         vad_filter=True,
         vad_parameters={"min_silence_duration_ms": 500},
